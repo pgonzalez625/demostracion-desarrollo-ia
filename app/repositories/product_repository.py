@@ -1,3 +1,4 @@
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.product import Product
@@ -12,3 +13,20 @@ class ProductRepository:
         self.db.flush()
         self.db.refresh(product)
         return product
+
+    def get_by_id(self, product_id: int, include_inactive: bool = False) -> Product | None:
+        statement = select(Product).where(Product.id == product_id)
+        if not include_inactive:
+            statement = statement.where(Product.is_active.is_(True))
+        return self.db.scalar(statement)
+
+    def list(
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        include_inactive: bool = False,
+    ) -> list[Product]:
+        statement = select(Product).offset(skip).limit(limit).order_by(Product.id)
+        if not include_inactive:
+            statement = statement.where(Product.is_active.is_(True))
+        return list(self.db.scalars(statement).all())

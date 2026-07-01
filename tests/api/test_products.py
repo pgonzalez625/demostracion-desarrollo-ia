@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.enums import UserRole
 from app.core.security import create_access_token, hash_password
+from app.models.product import Product
 from app.models.user import User
 
 
@@ -23,6 +24,14 @@ def create_user(db_session: Session, email: str, role: UserRole) -> User:
 def auth_headers(user: User) -> dict[str, str]:
     token = create_access_token(subject=str(user.id), role=user.role.value)
     return {"Authorization": f"Bearer {token}"}
+
+
+def create_product(db_session: Session, name: str, is_active: bool = True) -> Product:
+    product = Product(name=name, description=None, price="100.00", stock=5, is_active=is_active)
+    db_session.add(product)
+    db_session.commit()
+    db_session.refresh(product)
+    return product
 
 
 def test_admin_creates_product(client: TestClient, db_session: Session) -> None:
@@ -84,3 +93,41 @@ def test_create_product_rejects_negative_stock(client: TestClient, db_session: S
     )
 
     assert response.status_code == 422
+
+
+def test_list_products_returns_active_products(client: TestClient, db_session: Session) -> None:
+    create_product(db_session, "Active product")
+    create_product(db_session, "Inactive product", is_active=False)
+
+    response = client.get("/api/v1/products")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body) == 1
+    assert body[0]["name"] == "Active product"
+
+
+def test_get_product_returns_active_product(client: TestClient, db_session: Session) -> None:
+    product = create_product(db_session, "Active product")
+
+    response = client.get(f"/api/v1/products/{product.id}")
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Active product"
+
+
+def test_get_product_returns_404_for_missing_product(client: TestClient) -> None:
+    response = client.get("/api/v1/products/999")
+
+    assert response.status_code == 404
+
+
+def test_get_product_returns_404_for_inactive_product(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    product = create_product(db_session, "Inactive product", is_active=False)
+
+    response = client.get(f"/api/v1/products/{product.id}")
+
+    assert response.status_code == 404
