@@ -10,6 +10,7 @@ from app.schemas.order import OrderCreate, OrderRead
 from app.services.order_service import (
     InsufficientStockError,
     InvalidOrderError,
+    OrderNotFoundError,
     OrderService,
     ProductNotAvailableError,
     ProductNotFoundInOrderError,
@@ -66,3 +67,15 @@ def list_orders(
         user_id=user_id,
     )
     return [OrderRead.model_validate(order) for order in orders]
+
+
+@router.get("/{order_id}", response_model=OrderRead)
+def get_order(order_id: int, db: DbSession, current_user: CurrentUser) -> OrderRead:
+    try:
+        order = OrderService(db).get_order(order_id, current_user)
+    except OrderNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found",
+        ) from exc
+    return OrderRead.model_validate(order)

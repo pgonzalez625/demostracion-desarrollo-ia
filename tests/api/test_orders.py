@@ -228,3 +228,63 @@ def test_admin_filters_orders_by_user_id(client: TestClient, db_session: Session
     body = response.json()
     assert len(body) == 1
     assert body[0]["user_id"] == customer.id
+
+
+def test_order_owner_gets_order_detail(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    order_id = create_response.json()["id"]
+
+    response = client.get(f"/api/v1/orders/{order_id}", headers=auth_headers(customer))
+
+    assert response.status_code == 200
+    assert response.json()["id"] == order_id
+
+
+def test_admin_gets_any_order_detail(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    order_id = create_response.json()["id"]
+
+    response = client.get(f"/api/v1/orders/{order_id}", headers=auth_headers(admin))
+
+    assert response.status_code == 200
+    assert response.json()["id"] == order_id
+
+
+def test_customer_gets_404_for_other_customer_order(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    other_customer = create_user(db_session, "other@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(other_customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    order_id = create_response.json()["id"]
+
+    response = client.get(f"/api/v1/orders/{order_id}", headers=auth_headers(customer))
+
+    assert response.status_code == 404
+
+
+def test_get_order_returns_404_for_missing_order(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+
+    response = client.get("/api/v1/orders/999", headers=auth_headers(customer))
+
+    assert response.status_code == 404

@@ -28,6 +28,10 @@ class InsufficientStockError(Exception):
     pass
 
 
+class OrderNotFoundError(Exception):
+    pass
+
+
 class OrderService:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -99,3 +103,11 @@ class OrderService:
         if current_user.role == UserRole.ADMIN:
             return self.orders.list_all(skip=skip, limit=limit, status=status, user_id=user_id)
         return self.orders.list_for_user(current_user.id, skip=skip, limit=limit)
+
+    def get_order(self, order_id: int, current_user: User) -> Order:
+        order = self.orders.get_by_id_with_items(order_id)
+        if order is None:
+            raise OrderNotFoundError
+        if current_user.role != UserRole.ADMIN and order.user_id != current_user.id:
+            raise OrderNotFoundError
+        return order

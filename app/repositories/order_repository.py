@@ -40,3 +40,7 @@ class OrderRepository:
             statement = statement.where(Order.user_id == user_id)
         statement = statement.offset(skip).limit(limit)
         return list(self.db.scalars(statement).all())
+
+    def get_by_id_with_items(self, order_id: int) -> Order | None:
+        statement = select(Order).where(Order.id == order_id).options(selectinload(Order.items))
+        return self.db.scalar(statement)
