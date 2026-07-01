@@ -43,3 +43,11 @@ class ProductService:
         updated_product = self.products.update(product, data)
         self.db.commit()
         return updated_product
+
+    def deactivate_product(self, product_id: int) -> Product:
+        product = self.products.get_by_id(product_id, include_inactive=True)
+        if product is None:
+            raise ProductNotFoundError
+        deactivated_product = self.products.soft_delete(product)
+        self.db.commit()
+        return deactivated_product

@@ -222,3 +222,51 @@ def test_update_product_rejects_invalid_stock(client: TestClient, db_session: Se
     )
 
     assert response.status_code == 422
+
+
+def test_admin_deactivates_product(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    product = create_product(db_session, "Product")
+
+    response = client.delete(f"/api/v1/products/{product.id}", headers=auth_headers(admin))
+
+    assert response.status_code == 200
+    assert response.json()["is_active"] is False
+
+
+def test_customer_cannot_delete_product(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, "Product")
+
+    response = client.delete(f"/api/v1/products/{product.id}", headers=auth_headers(customer))
+
+    assert response.status_code == 403
+
+
+def test_delete_product_returns_404_for_missing_product(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+
+    response = client.delete("/api/v1/products/999", headers=auth_headers(admin))
+
+    assert response.status_code == 404
+
+
+def test_deactivated_product_cannot_be_used_in_order(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, "Product")
+    client.delete(f"/api/v1/products/{product.id}", headers=auth_headers(admin))
+
+    response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+
+    assert response.status_code == 400

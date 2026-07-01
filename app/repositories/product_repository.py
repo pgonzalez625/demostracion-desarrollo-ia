@@ -43,3 +43,9 @@ class ProductRepository:
     def get_many_for_update(self, product_ids: list[int]) -> list[Product]:
         statement = select(Product).where(Product.id.in_(product_ids)).with_for_update()
         return list(self.db.scalars(statement).all())
+
+    def soft_delete(self, product: Product) -> Product:
+        product.is_active = False
+        self.db.flush()
+        self.db.refresh(product)
+        return product

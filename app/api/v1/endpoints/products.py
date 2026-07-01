@@ -73,3 +73,15 @@ def partially_update_product(
             detail="Product not found",
         ) from exc
     return ProductRead.model_validate(product)
+
+
+@router.delete("/{product_id}", response_model=ProductRead)
+def delete_product(product_id: int, db: DbSession, _admin: AdminUser) -> ProductRead:
+    try:
+        product = ProductService(db).deactivate_product(product_id)
+    except ProductNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product not found",
+        ) from exc
+    return ProductRead.model_validate(product)
