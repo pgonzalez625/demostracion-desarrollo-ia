@@ -288,3 +288,114 @@ def test_get_order_returns_404_for_missing_order(client: TestClient, db_session:
     response = client.get("/api/v1/orders/999", headers=auth_headers(customer))
 
     assert response.status_code == 404
+
+
+def test_admin_updates_order_status(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    order_id = create_response.json()["id"]
+
+    response = client.patch(
+        f"/api/v1/orders/{order_id}/status",
+        headers=auth_headers(admin),
+        json={"status": "confirmado"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "confirmado"
+
+
+def test_customer_cannot_update_order_status(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    order_id = create_response.json()["id"]
+
+    response = client.patch(
+        f"/api/v1/orders/{order_id}/status",
+        headers=auth_headers(customer),
+        json={"status": "confirmado"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_update_order_status_rejects_invalid_status(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+
+    response = client.patch(
+        "/api/v1/orders/1/status",
+        headers=auth_headers(admin),
+        json={"status": "invalid"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_order_status_rejects_cancelled_order(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    order_id = create_response.json()["id"]
+    client.patch(
+        f"/api/v1/orders/{order_id}/status",
+        headers=auth_headers(admin),
+        json={"status": "cancelado"},
+    )
+
+    response = client.patch(
+        f"/api/v1/orders/{order_id}/status",
+        headers=auth_headers(admin),
+        json={"status": "confirmado"},
+    )
+
+    assert response.status_code == 409
+
+
+def test_update_order_status_rejects_cancel_delivered_order(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    order_id = create_response.json()["id"]
+    client.patch(
+        f"/api/v1/orders/{order_id}/status",
+        headers=auth_headers(admin),
+        json={"status": "entregado"},
+    )
+
+    response = client.patch(
+        f"/api/v1/orders/{order_id}/status",
+        headers=auth_headers(admin),
+        json={"status": "cancelado"},
+    )
+
+    assert response.status_code == 409

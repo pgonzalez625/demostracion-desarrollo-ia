@@ -32,6 +32,10 @@ class OrderNotFoundError(Exception):
     pass
 
 
+class InvalidOrderStatusTransitionError(Exception):
+    pass
+
+
 class OrderService:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -111,3 +115,16 @@ class OrderService:
         if current_user.role != UserRole.ADMIN and order.user_id != current_user.id:
             raise OrderNotFoundError
         return order
+
+    def update_order_status(self, order_id: int, new_status: OrderStatus) -> Order:
+        order = self.orders.get_by_id_with_items(order_id)
+        if order is None:
+            raise OrderNotFoundError
+        if order.status == OrderStatus.CANCELLED:
+            raise InvalidOrderStatusTransitionError
+        if order.status == OrderStatus.DELIVERED and new_status == OrderStatus.CANCELLED:
+            raise InvalidOrderStatusTransitionError
+
+        updated_order = self.orders.update_status(order, new_status)
+        self.db.commit()
+        return updated_order

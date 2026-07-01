@@ -44,3 +44,9 @@ class OrderRepository:
     def get_by_id_with_items(self, order_id: int) -> Order | None:
         statement = select(Order).where(Order.id == order_id).options(selectinload(Order.items))
         return self.db.scalar(statement)
+
+    def update_status(self, order: Order, status: OrderStatus) -> Order:
+        order.status = status
+        self.db.flush()
+        self.db.refresh(order)
+        return order

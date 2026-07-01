@@ -35,3 +35,7 @@ class OrderRead(BaseModel):
     items: list[OrderItemRead]
     created_at: datetime
     updated_at: datetime
+
+
+class OrderStatusUpdate(BaseModel):
+    status: OrderStatus
