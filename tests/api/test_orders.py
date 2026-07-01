@@ -126,3 +126,51 @@ def test_create_order_rejects_insufficient_stock(client: TestClient, db_session:
     assert response.status_code == 409
     db_session.refresh(product)
     assert product.stock == 1
+
+
+def test_customer_lists_own_orders(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    other_customer = create_user(db_session, "other@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    client.post(
+        "/api/v1/orders",
+        headers=auth_headers(other_customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+
+    response = client.get("/api/v1/orders", headers=auth_headers(customer))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body) == 1
+    assert body[0]["user_id"] == customer.id
+
+
+def test_customer_lists_orders_with_pagination(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    for _ in range(3):
+        client.post(
+            "/api/v1/orders",
+            headers=auth_headers(customer),
+            json={"items": [{"product_id": product.id, "quantity": 1}]},
+        )
+
+    response = client.get("/api/v1/orders?skip=1&limit=1", headers=auth_headers(customer))
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+
+
+def test_customer_lists_empty_orders(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+
+    response = client.get("/api/v1/orders", headers=auth_headers(customer))
+
+    assert response.status_code == 200
+    assert response.json() == []

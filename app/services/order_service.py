@@ -84,3 +84,6 @@ class OrderService:
             raise
 
         return created_order
+
+    def list_customer_orders(self, customer: User, skip: int = 0, limit: int = 100) -> list[Order]:
+        return self.orders.list_for_user(customer.id, skip=skip, limit=limit)

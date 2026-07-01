@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db_session, require_customer
@@ -45,3 +45,14 @@ def create_order(order_create: OrderCreate, db: DbSession, customer: CustomerUse
         ) from exc
 
     return OrderRead.model_validate(order)
+
+
+@router.get("", response_model=list[OrderRead])
+def list_orders(
+    db: DbSession,
+    customer: CustomerUser,
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> list[OrderRead]:
+    orders = OrderService(db).list_customer_orders(customer, skip=skip, limit=limit)
+    return [OrderRead.model_validate(order) for order in orders]
