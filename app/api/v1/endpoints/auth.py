@@ -3,7 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session
+from app.api.deps import get_current_user, get_db_session
+from app.models.user import User
 from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.user import UserCreate, UserRead
 from app.services.auth_service import (
@@ -15,6 +16,7 @@ from app.services.auth_service import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 DbSession = Annotated[Session, Depends(get_db_session)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
@@ -44,3 +46,8 @@ def login(login_request: LoginRequest, db: DbSession) -> TokenResponse:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User is inactive",
         ) from exc
+
+
+@router.get("/me", response_model=UserRead)
+def read_current_user(current_user: CurrentUser) -> UserRead:
+    return UserRead.model_validate(current_user)
