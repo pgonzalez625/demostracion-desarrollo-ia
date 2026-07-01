@@ -174,3 +174,57 @@ def test_customer_lists_empty_orders(client: TestClient, db_session: Session) ->
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_admin_lists_all_orders(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    other_customer = create_user(db_session, "other@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    for user in [customer, other_customer]:
+        client.post(
+            "/api/v1/orders",
+            headers=auth_headers(user),
+            json={"items": [{"product_id": product.id, "quantity": 1}]},
+        )
+
+    response = client.get("/api/v1/orders", headers=auth_headers(admin))
+
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+
+
+def test_admin_filters_orders_by_status(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+
+    response = client.get("/api/v1/orders?status=pendiente", headers=auth_headers(admin))
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+
+
+def test_admin_filters_orders_by_user_id(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    other_customer = create_user(db_session, "other@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    for user in [customer, other_customer]:
+        client.post(
+            "/api/v1/orders",
+            headers=auth_headers(user),
+            json={"items": [{"product_id": product.id, "quantity": 1}]},
+        )
+
+    response = client.get(f"/api/v1/orders?user_id={customer.id}", headers=auth_headers(admin))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body) == 1
+    assert body[0]["user_id"] == customer.id

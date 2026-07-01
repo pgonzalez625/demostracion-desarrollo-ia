@@ -1,6 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.enums import OrderStatus
 from app.models.order import Order
 
 
@@ -23,4 +24,19 @@ class OrderRepository:
             .offset(skip)
             .limit(limit)
         )
+        return list(self.db.scalars(statement).all())
+
+    def list_all(
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        status: OrderStatus | None = None,
+        user_id: int | None = None,
+    ) -> list[Order]:
+        statement = select(Order).options(selectinload(Order.items)).order_by(Order.id)
+        if status is not None:
+            statement = statement.where(Order.status == status)
+        if user_id is not None:
+            statement = statement.where(Order.user_id == user_id)
+        statement = statement.offset(skip).limit(limit)
         return list(self.db.scalars(statement).all())

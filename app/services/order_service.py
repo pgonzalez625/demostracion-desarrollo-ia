@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.core.enums import OrderStatus
+from app.core.enums import OrderStatus, UserRole
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.user import User
@@ -87,3 +87,15 @@ class OrderService:
 
     def list_customer_orders(self, customer: User, skip: int = 0, limit: int = 100) -> list[Order]:
         return self.orders.list_for_user(customer.id, skip=skip, limit=limit)
+
+    def list_orders(
+        self,
+        current_user: User,
+        skip: int = 0,
+        limit: int = 100,
+        status: OrderStatus | None = None,
+        user_id: int | None = None,
+    ) -> list[Order]:
+        if current_user.role == UserRole.ADMIN:
+            return self.orders.list_all(skip=skip, limit=limit, status=status, user_id=user_id)
+        return self.orders.list_for_user(current_user.id, skip=skip, limit=limit)

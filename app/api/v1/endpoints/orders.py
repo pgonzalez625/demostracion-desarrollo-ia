@@ -3,7 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session, require_customer
+from app.api.deps import get_current_user, get_db_session, require_customer
+from app.core.enums import OrderStatus
 from app.models.user import User
 from app.schemas.order import OrderCreate, OrderRead
 from app.services.order_service import (
@@ -17,6 +18,7 @@ from app.services.order_service import (
 router = APIRouter(prefix="/orders", tags=["orders"])
 DbSession = Annotated[Session, Depends(get_db_session)]
 CustomerUser = Annotated[User, Depends(require_customer)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 @router.post("", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
@@ -50,9 +52,17 @@ def create_order(order_create: OrderCreate, db: DbSession, customer: CustomerUse
 @router.get("", response_model=list[OrderRead])
 def list_orders(
     db: DbSession,
-    customer: CustomerUser,
+    current_user: CurrentUser,
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 100,
+    status_filter: Annotated[OrderStatus | None, Query(alias="status")] = None,
+    user_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> list[OrderRead]:
-    orders = OrderService(db).list_customer_orders(customer, skip=skip, limit=limit)
+    orders = OrderService(db).list_orders(
+        current_user,
+        skip=skip,
+        limit=limit,
+        status=status_filter,
+        user_id=user_id,
+    )
     return [OrderRead.model_validate(order) for order in orders]
