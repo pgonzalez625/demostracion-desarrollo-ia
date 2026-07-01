@@ -358,11 +358,7 @@ def test_update_order_status_rejects_cancelled_order(
         json={"items": [{"product_id": product.id, "quantity": 1}]},
     )
     order_id = create_response.json()["id"]
-    client.patch(
-        f"/api/v1/orders/{order_id}/status",
-        headers=auth_headers(admin),
-        json={"status": "cancelado"},
-    )
+    client.post(f"/api/v1/orders/{order_id}/cancel", headers=auth_headers(admin))
 
     response = client.patch(
         f"/api/v1/orders/{order_id}/status",
@@ -397,5 +393,85 @@ def test_update_order_status_rejects_cancel_delivered_order(
         headers=auth_headers(admin),
         json={"status": "cancelado"},
     )
+
+    assert response.status_code == 409
+
+
+def test_customer_cancels_own_pending_order_and_stock_is_restored(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 2}]},
+    )
+    order_id = create_response.json()["id"]
+    db_session.refresh(product)
+    assert product.stock == 3
+
+    response = client.post(f"/api/v1/orders/{order_id}/cancel", headers=auth_headers(customer))
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelado"
+    db_session.refresh(product)
+    assert product.stock == 5
+
+
+def test_admin_cancels_order(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    order_id = create_response.json()["id"]
+
+    response = client.post(f"/api/v1/orders/{order_id}/cancel", headers=auth_headers(admin))
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelado"
+
+
+def test_cancel_order_rejects_already_cancelled_order(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    order_id = create_response.json()["id"]
+    client.post(f"/api/v1/orders/{order_id}/cancel", headers=auth_headers(customer))
+
+    response = client.post(f"/api/v1/orders/{order_id}/cancel", headers=auth_headers(customer))
+
+    assert response.status_code == 409
+
+
+def test_cancel_order_rejects_delivered_order(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+    create_response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    order_id = create_response.json()["id"]
+    client.patch(
+        f"/api/v1/orders/{order_id}/status",
+        headers=auth_headers(admin),
+        json={"status": "entregado"},
+    )
+
+    response = client.post(f"/api/v1/orders/{order_id}/cancel", headers=auth_headers(customer))
 
     assert response.status_code == 409

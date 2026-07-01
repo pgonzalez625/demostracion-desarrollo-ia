@@ -36,6 +36,10 @@ class InvalidOrderStatusTransitionError(Exception):
     pass
 
 
+class OrderAlreadyCancelledError(Exception):
+    pass
+
+
 class OrderService:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -122,9 +126,33 @@ class OrderService:
             raise OrderNotFoundError
         if order.status == OrderStatus.CANCELLED:
             raise InvalidOrderStatusTransitionError
-        if order.status == OrderStatus.DELIVERED and new_status == OrderStatus.CANCELLED:
+        if new_status == OrderStatus.CANCELLED:
             raise InvalidOrderStatusTransitionError
 
         updated_order = self.orders.update_status(order, new_status)
         self.db.commit()
         return updated_order
+
+    def cancel_order(self, order_id: int, current_user: User) -> Order:
+        order = self.orders.get_by_id_with_items(order_id)
+        if order is None:
+            raise OrderNotFoundError
+        if current_user.role != UserRole.ADMIN and order.user_id != current_user.id:
+            raise OrderNotFoundError
+        if order.status == OrderStatus.CANCELLED:
+            raise OrderAlreadyCancelledError
+        if order.status == OrderStatus.DELIVERED:
+            raise InvalidOrderStatusTransitionError
+
+        try:
+            for item in order.items:
+                product = self.products.get_by_id(item.product_id, include_inactive=True)
+                if product is not None:
+                    product.stock += item.quantity
+            cancelled_order = self.orders.update_status(order, OrderStatus.CANCELLED)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+        return cancelled_order

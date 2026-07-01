@@ -11,6 +11,7 @@ from app.services.order_service import (
     InsufficientStockError,
     InvalidOrderError,
     InvalidOrderStatusTransitionError,
+    OrderAlreadyCancelledError,
     OrderNotFoundError,
     OrderService,
     ProductNotAvailableError,
@@ -96,6 +97,28 @@ def update_order_status(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Order not found",
+        ) from exc
+    except InvalidOrderStatusTransitionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Invalid order status transition",
+        ) from exc
+    return OrderRead.model_validate(order)
+
+
+@router.post("/{order_id}/cancel", response_model=OrderRead)
+def cancel_order(order_id: int, db: DbSession, current_user: CurrentUser) -> OrderRead:
+    try:
+        order = OrderService(db).cancel_order(order_id, current_user)
+    except OrderNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found",
+        ) from exc
+    except OrderAlreadyCancelledError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Order already cancelled",
         ) from exc
     except InvalidOrderStatusTransitionError as exc:
         raise HTTPException(
