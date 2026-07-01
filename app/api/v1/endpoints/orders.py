@@ -1,0 +1,47 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_db_session, require_customer
+from app.models.user import User
+from app.schemas.order import OrderCreate, OrderRead
+from app.services.order_service import (
+    InsufficientStockError,
+    InvalidOrderError,
+    OrderService,
+    ProductNotAvailableError,
+    ProductNotFoundInOrderError,
+)
+
+router = APIRouter(prefix="/orders", tags=["orders"])
+DbSession = Annotated[Session, Depends(get_db_session)]
+CustomerUser = Annotated[User, Depends(require_customer)]
+
+
+@router.post("", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
+def create_order(order_create: OrderCreate, db: DbSession, customer: CustomerUser) -> OrderRead:
+    try:
+        order = OrderService(db).create_order(order_create, customer)
+    except InvalidOrderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid order",
+        ) from exc
+    except ProductNotFoundInOrderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product not found",
+        ) from exc
+    except ProductNotAvailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Product is not available",
+        ) from exc
+    except InsufficientStockError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Insufficient stock",
+        ) from exc
+
+    return OrderRead.model_validate(order)

@@ -1,0 +1,128 @@
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.core.enums import UserRole
+from app.core.security import create_access_token, hash_password
+from app.models.product import Product
+from app.models.user import User
+
+
+def create_user(db_session: Session, email: str, role: UserRole) -> User:
+    user = User(
+        name=email.split("@")[0],
+        email=email,
+        password_hash=hash_password("StrongPass123"),
+        role=role,
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    return user
+
+
+def auth_headers(user: User) -> dict[str, str]:
+    token = create_access_token(subject=str(user.id), role=user.role.value)
+    return {"Authorization": f"Bearer {token}"}
+
+
+def create_product(
+    db_session: Session,
+    name: str = "Product",
+    stock: int = 5,
+    is_active: bool = True,
+) -> Product:
+    product = Product(name=name, description=None, price="100.00", stock=stock, is_active=is_active)
+    db_session.add(product)
+    db_session.commit()
+    db_session.refresh(product)
+    return product
+
+
+def test_customer_creates_order_and_stock_is_discounted(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=5)
+
+    response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 2}]},
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["user_id"] == customer.id
+    assert body["status"] == "pendiente"
+    assert body["total"] == "200.00"
+    assert body["items"][0]["subtotal"] == "200.00"
+
+    db_session.refresh(product)
+    assert product.stock == 3
+
+
+def test_admin_cannot_create_order(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    product = create_product(db_session)
+
+    response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(admin),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+
+    assert response.status_code == 403
+
+
+def test_create_order_rejects_empty_items(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+
+    response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": []},
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_order_rejects_inactive_product(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, is_active=False)
+
+    response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+
+    assert response.status_code == 400
+
+
+def test_create_order_rejects_missing_product(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+
+    response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": 999, "quantity": 1}]},
+    )
+
+    assert response.status_code == 404
+
+
+def test_create_order_rejects_insufficient_stock(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, stock=1)
+
+    response = client.post(
+        "/api/v1/orders",
+        headers=auth_headers(customer),
+        json={"items": [{"product_id": product.id, "quantity": 2}]},
+    )
+
+    assert response.status_code == 409
+    db_session.refresh(product)
+    assert product.stock == 1

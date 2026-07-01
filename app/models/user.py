@@ -1,10 +1,14 @@
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, DateTime, Enum, String, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.enums import UserRole
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.order import Order
 
 
 class User(Base):
@@ -33,3 +37,5 @@ class User(Base):
         onupdate=lambda: datetime.now(UTC),
         server_default=func.now(),
     )
+
+    orders: Mapped[list["Order"]] = relationship(back_populates="user")

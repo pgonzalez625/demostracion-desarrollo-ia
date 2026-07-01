@@ -1,0 +1,86 @@
+from collections import defaultdict
+from decimal import Decimal
+
+from sqlalchemy.orm import Session
+
+from app.core.enums import OrderStatus
+from app.models.order import Order
+from app.models.order_item import OrderItem
+from app.models.user import User
+from app.repositories.order_repository import OrderRepository
+from app.repositories.product_repository import ProductRepository
+from app.schemas.order import OrderCreate
+
+
+class InvalidOrderError(Exception):
+    pass
+
+
+class ProductNotAvailableError(Exception):
+    pass
+
+
+class ProductNotFoundInOrderError(Exception):
+    pass
+
+
+class InsufficientStockError(Exception):
+    pass
+
+
+class OrderService:
+    def __init__(self, db: Session) -> None:
+        self.db = db
+        self.orders = OrderRepository(db)
+        self.products = ProductRepository(db)
+
+    def create_order(self, order_create: OrderCreate, customer: User) -> Order:
+        quantities: dict[int, int] = defaultdict(int)
+        for item in order_create.items:
+            quantities[item.product_id] += item.quantity
+
+        if not quantities:
+            raise InvalidOrderError
+
+        products = self.products.get_many_for_update(list(quantities))
+        products_by_id = {product.id: product for product in products}
+
+        missing_product_ids = set(quantities) - set(products_by_id)
+        if missing_product_ids:
+            raise ProductNotFoundInOrderError
+
+        order_items: list[OrderItem] = []
+        total = Decimal("0.00")
+        for product_id, quantity in quantities.items():
+            product = products_by_id[product_id]
+            if not product.is_active:
+                raise ProductNotAvailableError
+            if quantity > product.stock:
+                raise InsufficientStockError
+
+            subtotal = product.price * quantity
+            total += subtotal
+            product.stock -= quantity
+            order_items.append(
+                OrderItem(
+                    product_id=product.id,
+                    quantity=quantity,
+                    unit_price=product.price,
+                    subtotal=subtotal,
+                )
+            )
+
+        order = Order(
+            user_id=customer.id,
+            status=OrderStatus.PENDING,
+            total=total,
+            items=order_items,
+        )
+        try:
+            created_order = self.orders.create(order)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+        return created_order

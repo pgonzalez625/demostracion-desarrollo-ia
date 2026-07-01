@@ -1,10 +1,14 @@
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, DateTime, Numeric, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.order_item import OrderItem
 
 
 class Product(Base):
@@ -29,3 +33,5 @@ class Product(Base):
         onupdate=lambda: datetime.now(UTC),
         server_default=func.now(),
     )
+
+    order_items: Mapped[list["OrderItem"]] = relationship(back_populates="product")
