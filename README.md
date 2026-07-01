@@ -108,13 +108,13 @@ pytest
 Verificar el código:
 
 ```bash
-ruff check app tests alembic
+ruff check .
 ```
 
-Aplicar formato automático:
+Verificar formato sin modificar archivos:
 
 ```bash
-ruff format app tests alembic
+ruff format --check .
 ```
 
 ## Variables de entorno
