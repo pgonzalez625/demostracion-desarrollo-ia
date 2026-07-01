@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db_session, require_admin
 from app.models.user import User
-from app.schemas.product import ProductCreate, ProductRead
+from app.schemas.product import ProductCreate, ProductPartialUpdate, ProductRead, ProductUpdate
 from app.services.product_service import ProductNotFoundError, ProductService
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -33,6 +33,40 @@ def list_products(
 def get_product(product_id: int, db: DbSession) -> ProductRead:
     try:
         product = ProductService(db).get_product(product_id)
+    except ProductNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product not found",
+        ) from exc
+    return ProductRead.model_validate(product)
+
+
+@router.put("/{product_id}", response_model=ProductRead)
+def update_product(
+    product_id: int,
+    product_update: ProductUpdate,
+    db: DbSession,
+    _admin: AdminUser,
+) -> ProductRead:
+    try:
+        product = ProductService(db).update_product(product_id, product_update)
+    except ProductNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product not found",
+        ) from exc
+    return ProductRead.model_validate(product)
+
+
+@router.patch("/{product_id}", response_model=ProductRead)
+def partially_update_product(
+    product_id: int,
+    product_update: ProductPartialUpdate,
+    db: DbSession,
+    _admin: AdminUser,
+) -> ProductRead:
+    try:
+        product = ProductService(db).update_product(product_id, product_update, partial=True)
     except ProductNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

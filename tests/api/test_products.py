@@ -131,3 +131,94 @@ def test_get_product_returns_404_for_inactive_product(
     response = client.get(f"/api/v1/products/{product.id}")
 
     assert response.status_code == 404
+
+
+def test_admin_updates_product(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    product = create_product(db_session, "Old name")
+
+    response = client.put(
+        f"/api/v1/products/{product.id}",
+        headers=auth_headers(admin),
+        json={
+            "name": "New name",
+            "description": "Updated",
+            "price": "250.00",
+            "stock": 10,
+            "is_active": True,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "New name"
+    assert body["price"] == "250.00"
+    assert body["stock"] == 10
+
+
+def test_admin_partially_updates_product(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    product = create_product(db_session, "Old name")
+
+    response = client.patch(
+        f"/api/v1/products/{product.id}",
+        headers=auth_headers(admin),
+        json={"stock": 12},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["stock"] == 12
+
+
+def test_customer_cannot_update_product(client: TestClient, db_session: Session) -> None:
+    customer = create_user(db_session, "customer@example.com", UserRole.CUSTOMER)
+    product = create_product(db_session, "Product")
+
+    response = client.patch(
+        f"/api/v1/products/{product.id}",
+        headers=auth_headers(customer),
+        json={"stock": 12},
+    )
+
+    assert response.status_code == 403
+
+
+def test_update_product_returns_404_for_missing_product(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+
+    response = client.patch(
+        "/api/v1/products/999",
+        headers=auth_headers(admin),
+        json={"stock": 12},
+    )
+
+    assert response.status_code == 404
+
+
+def test_update_product_rejects_invalid_price(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    product = create_product(db_session, "Product")
+
+    response = client.patch(
+        f"/api/v1/products/{product.id}",
+        headers=auth_headers(admin),
+        json={"price": "0.00"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_product_rejects_invalid_stock(client: TestClient, db_session: Session) -> None:
+    admin = create_user(db_session, "admin@example.com", UserRole.ADMIN)
+    product = create_product(db_session, "Product")
+
+    response = client.patch(
+        f"/api/v1/products/{product.id}",
+        headers=auth_headers(admin),
+        json={"stock": -1},
+    )
+
+    assert response.status_code == 422

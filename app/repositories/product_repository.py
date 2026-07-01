@@ -30,3 +30,10 @@ class ProductRepository:
         if not include_inactive:
             statement = statement.where(Product.is_active.is_(True))
         return list(self.db.scalars(statement).all())
+
+    def update(self, product: Product, data: dict[str, object]) -> Product:
+        for field, value in data.items():
+            setattr(product, field, value)
+        self.db.flush()
+        self.db.refresh(product)
+        return product

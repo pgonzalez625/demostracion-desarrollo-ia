@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 
 from app.models.product import Product
 from app.repositories.product_repository import ProductRepository
-from app.schemas.product import ProductCreate
+from app.schemas.product import ProductCreate, ProductPartialUpdate, ProductUpdate
 
 
 class ProductNotFoundError(Exception):
@@ -28,3 +28,18 @@ class ProductService:
         if product is None:
             raise ProductNotFoundError
         return product
+
+    def update_product(
+        self,
+        product_id: int,
+        product_update: ProductUpdate | ProductPartialUpdate,
+        partial: bool = False,
+    ) -> Product:
+        product = self.products.get_by_id(product_id, include_inactive=True)
+        if product is None:
+            raise ProductNotFoundError
+
+        data = product_update.model_dump(exclude_unset=partial)
+        updated_product = self.products.update(product, data)
+        self.db.commit()
+        return updated_product
