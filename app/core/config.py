@@ -17,7 +17,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg2://postgres:postgres@localhost:5432/pedidos_db"
 
-    secret_key: str = "change-me-in-production"
+    secret_key: str = "change-me-in-production-use-a-long-random-string"
     access_token_expire_minutes: int = 30
     algorithm: str = "HS256"
 

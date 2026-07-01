@@ -1,7 +1,8 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.core.security import verify_password
+from app.core.enums import UserRole
+from app.core.security import decode_access_token, hash_password, verify_password
 from app.models.user import User
 
 
@@ -43,3 +44,68 @@ def test_register_customer_rejects_invalid_payload(client: TestClient) -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_login_returns_bearer_token_for_active_user(client: TestClient) -> None:
+    register_payload = {
+        "name": "Pablo Gonzalez",
+        "email": "pablo@example.com",
+        "password": "StrongPass123",
+    }
+    client.post("/api/v1/auth/register", json=register_payload)
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "pablo@example.com", "password": "StrongPass123"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["token_type"] == "bearer"
+    assert body["access_token"]
+
+    payload = decode_access_token(body["access_token"])
+    assert payload["role"] == "cliente"
+    assert payload["sub"]
+
+
+def test_login_rejects_unknown_user(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "missing@example.com", "password": "StrongPass123"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_login_rejects_wrong_password(client: TestClient) -> None:
+    client.post(
+        "/api/v1/auth/register",
+        json={"name": "Pablo Gonzalez", "email": "pablo@example.com", "password": "StrongPass123"},
+    )
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "pablo@example.com", "password": "WrongPass123"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_login_rejects_inactive_user(client: TestClient, db_session: Session) -> None:
+    user = User(
+        name="Inactive User",
+        email="inactive@example.com",
+        password_hash=hash_password("StrongPass123"),
+        role=UserRole.CUSTOMER,
+        is_active=False,
+    )
+    db_session.add(user)
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "inactive@example.com", "password": "StrongPass123"},
+    )
+
+    assert response.status_code == 403
